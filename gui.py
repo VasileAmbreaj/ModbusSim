@@ -73,13 +73,13 @@ class App(customtkinter.CTk):
         self.entry.grid(row=3, column=1, columnspan=2, padx=(20, 0), pady=(20, 20), sticky="nsew")
 
         self.main_button_1 = customtkinter.CTkButton(master=self, fg_color="transparent", border_width=2,
-                                                     text_color=("gray10", "#DCE4EE"))
+                                                     text_color=("gray10", "#DCE4EE"),
+                                                     command=self.get_all_table_values)
         self.main_button_1.grid(row=3, column=3, padx=(20, 20), pady=(20, 20), sticky="nsew")
 
         # Create a table entry
         #
         self.create_table(self.exact_list)
-
 
         # # create textbox
         # self.textbox = customtkinter.CTkTextbox(self, width=250)
@@ -176,18 +176,15 @@ class App(customtkinter.CTk):
         new_scaling_float = int(new_scaling.replace("%", "")) / 100
         customtkinter.set_widget_scaling(new_scaling_float)
 
-    def sidebar_button_event(self):
-        print("sidebar_button click")
-
     def create_table(self, exact_ind_list):
-        '''
+        """
         This function will generate the table entry with valid widgets attached
 
         :param exact_ind_list: A list descriptor of all index int values of rows that had an exact value mode chosen
         :return: None
-        '''
+        """
 
-        self.scrollable_frame = customtkinter.CTkScrollableFrame(self, label_text="CTkScrollableFrame")
+        self.scrollable_frame = customtkinter.CTkScrollableFrame(self, label_text="Adress table")
         self.scrollable_frame.grid(row=0, column=1, columnspan=3, padx=(20, 0), pady=(20, 0), sticky="nsew")
         self.scrollable_frame_switches = []
 
@@ -209,44 +206,114 @@ class App(customtkinter.CTk):
 
             # Insertion mode
             mode_types = ['Random', 'Exact']  # to add later
-            combobox_2 = customtkinter.CTkComboBox(master=self.scrollable_frame, values=mode_types)
-            combobox_2.bind("<<ComboboxSelected>>",
-                            lambda event, r=row, cb=combobox_2: self.change_mode_type(r, cb.get()))
+            combobox_2 = customtkinter.CTkComboBox(master=self.scrollable_frame, values=mode_types,
+                                                   command=lambda cb, r=row: self.change_mode_type(r, cb))
             combobox_2.grid(row=row, column=2, sticky="nsew", padx=5, pady=(0, 10))
             _this_iter_elems.append(combobox_2)
 
-            if combobox_2.get() == 'Random':
-                # Minimum range
-                entry = customtkinter.CTkEntry(master=self.scrollable_frame, placeholder_text="Min Range")
-                entry.insert(0, 0)
-                entry.grid(row=row, column=3, sticky="nsew", padx=5, pady=(0, 10))
-                _this_iter_elems.append(entry)
+            # Minimum range
+            entry_1 = customtkinter.CTkEntry(master=self.scrollable_frame, placeholder_text="Min Range")
+            entry_1.insert(0, 0)
+            entry_1.grid(row=row, column=3, sticky="nsew", padx=5, pady=(0, 10))
 
-                # Maximum range
-                entry = customtkinter.CTkEntry(master=self.scrollable_frame, placeholder_text="Max Range")
-                entry.insert(0, 100)
-                entry.grid(row=row, column=4, sticky="nsew", padx=5, pady=(0, 10))
-                _this_iter_elems.append(entry)
+            # Maximum range
+            entry_2 = customtkinter.CTkEntry(master=self.scrollable_frame, placeholder_text="Max Range")
+            entry_2.insert(0, 100)
+            entry_2.grid(row=row, column=4, sticky="nsew", padx=5, pady=(0, 10))
+
+            if combobox_2.get() == 'Random':
+                entry_1.configure(placeholder_text="Min Range")
+                entry_2.configure(placeholder_text="Max Range")
+
+                entry_2.configure(state='normal')
 
             elif combobox_2.get() == 'Exact':
-                # Value entry - de facut sa mearga automat cu get() pe combobx
-                entry = customtkinter.CTkEntry(master=self.scrollable_frame, placeholder_text="Value")
-                entry.insert(0, 0)
-                entry.grid(row=row, column=3, sticky="nsew", padx=5, pady=(0, 10))
-                _this_iter_elems.append(entry)
+                entry_1.configure(placeholder_text='Value')
+                entry_2.configure(placeholder_text="Disabled")
+                entry_2.configure(state='disabled')
+
+            _this_iter_elems.extend([entry_1, entry_2])
 
             # Add all to story
             self.scrollable_frame_switches.extend(_this_iter_elems)
 
+    def _create_table_random_entry(self, row):
+        """
+        This function will modify the random entry fields to accept exact mode format
+
+        :param row: Int index value of the row
+        :return: None
+        """
+        # Create the entry objects
+        _this_iter_elems = []
+        entry_1_index = 3 + 5 * row
+        entry_2_index = 4 + 5 * row
+
+        entry_1 = self.scrollable_frame_switches[entry_1_index]
+        entry_2 = self.scrollable_frame_switches[entry_2_index]
+
+        # Modify the necessary properties
+        entry_1.configure(placeholder_text="Min Range")
+        entry_2.grid(row=row, column=4, sticky="nsew", padx=5, pady=(0, 10))
+
+    def _create_table_exact_entry(self, row):
+        """
+        This function will modify the random entry fields to accept exact mode format
+
+        :param row: Int index value of the row
+        :return: None
+        """
+        # Create the entry objects
+        _this_iter_elems = []
+        entry_1_index = 3 + 5 * row
+        entry_2_index = 4 + 5 * row
+
+        entry_1 = self.scrollable_frame_switches[entry_1_index]
+        entry_2 = self.scrollable_frame_switches[entry_2_index]
+
+        # Modify the necessary properties
+        entry_1.configure(placeholder_text='Value')
+        entry_2.grid_forget()
+
     def change_mode_type(self, row, selected_value):
-        '''
+        """
         This function will redraw the scrollable frame with the new mode selected
         :param row: Row index
         :param selected_value: The selected value on the combobox, as a string
         :return: None
-        '''
+        """
         print(row, selected_value)
-        pass
+
+        if selected_value == 'Random':
+            _modified_elem = self._create_table_random_entry(row)
+
+        elif selected_value == 'Exact':
+            _modified_elem = self._create_table_exact_entry(row)
+
+    def get_all_table_values(self):
+        """
+        This function will log all the values inserted in the table by the user
+
+        :return: A list of all the logged values
+        """
+        iteration = 0
+        _new_entry_lst = []
+        value_logs = []
+        for elem in reversed(self.scrollable_frame.grid_slaves()):
+            if iteration == 0:
+                _new_entry_lst = []
+
+            if type(elem) is customtkinter.CTkLabel:
+                _new_entry_lst.append(elem.cget('text'))
+            else:
+                _new_entry_lst.append(elem.get())
+            iteration += 1
+
+            if iteration == 4:
+                value_logs.append(_new_entry_lst)
+
+        print(value_logs)
+        return value_logs
 
 
 if __name__ == "__main__":
