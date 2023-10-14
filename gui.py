@@ -25,6 +25,11 @@ class App(customtkinter.CTk):
         self.grid_columnconfigure((2, 3), weight=0)
         self.grid_rowconfigure((0, 1, 2), weight=1)
 
+        # Init widget elements
+        self.scrollable_frame = None
+        self.exact_list = []
+        self.scrollable_frame_switches = None
+
         # ——————————————————————————————————————————————————————————————————————————————————————————————————————————————
         #
         # Create Sidebar
@@ -73,49 +78,8 @@ class App(customtkinter.CTk):
 
         # Create a table entry
         #
+        self.create_table(self.exact_list)
 
-        # De facut ca functie cu param: start_address ; len - eventual facut tab view cu modul simplificat de la
-        # adresa la adresa ( cum e acum facut serverul )
-        self.scrollable_frame = customtkinter.CTkScrollableFrame(self, label_text="CTkScrollableFrame")
-        self.scrollable_frame.grid(row=0, column=1, columnspan=3, padx=(20, 0), pady=(20, 0), sticky="nsew")
-        # self.scrollable_frame.grid_columnconfigure(0, weight=1)
-        self.scrollable_frame_switches = []
-        # for i in range(100):
-        #     switch = customtkinter.CTkSwitch(master=self.scrollable_frame, text=f"CTkSwitch {i}")
-        #     switch.grid(row=i, column=0, padx=10, pady=(0, 20))
-        #
-        height = 5  # De modificat in functie de numarul de adrese
-        for row in range(height):
-            # Initiate empty list
-            _this_iter_elems = []
-
-            # Label the address
-            address_label = customtkinter.CTkLabel(master=self.scrollable_frame, text="P - adresa")
-            address_label.grid(row=row, column=0, sticky="nsew", padx=5, pady=(0, 10))
-            _this_iter_elems.append(address_label)
-
-            # Value type
-            values_types = ['Int64', 'Float32']  # to add later
-            combobox_1 = customtkinter.CTkComboBox(master=self.scrollable_frame, values=values_types)
-            combobox_1.grid(row=row, column=1, sticky="nsew", padx=5, pady=(0, 10))
-            _this_iter_elems.append(combobox_1)
-
-            # Insertion mode
-            mode_types = ['Random', 'Exact']  # to add later
-            combobox_2 = customtkinter.CTkComboBox(master=self.scrollable_frame, values=mode_types)
-            combobox_2.bind("<<ComboboxSelected>>",
-                            lambda event, r=row, cb=combobox_2: self.change_mode_type(r, cb.get()))
-            combobox_2.grid(row=row, column=2, sticky="nsew", padx=5, pady=(0, 10))
-            _this_iter_elems.append(combobox_2)
-
-            # Value entry - de facut sa mearga automat cu get() pe combobx
-            entry = customtkinter.CTkEntry(master=self.scrollable_frame, placeholder_text="Value")
-            entry.insert(0, 0)
-            entry.grid(row=row, column=3, sticky="nsew", padx=5, pady=(0, 10))
-            _this_iter_elems.append(entry)
-
-            # Add all to story
-            self.scrollable_frame_switches.extend(_this_iter_elems)
 
         # # create textbox
         # self.textbox = customtkinter.CTkTextbox(self, width=250)
@@ -214,6 +178,65 @@ class App(customtkinter.CTk):
 
     def sidebar_button_event(self):
         print("sidebar_button click")
+
+    def create_table(self, exact_ind_list):
+        '''
+        This function will generate the table entry with valid widgets attached
+
+        :param exact_ind_list: A list descriptor of all index int values of rows that had an exact value mode chosen
+        :return: None
+        '''
+
+        self.scrollable_frame = customtkinter.CTkScrollableFrame(self, label_text="CTkScrollableFrame")
+        self.scrollable_frame.grid(row=0, column=1, columnspan=3, padx=(20, 0), pady=(20, 0), sticky="nsew")
+        self.scrollable_frame_switches = []
+
+        height = 5  # De modificat in functie de numarul de adrese
+        for row in range(height):
+            # Initiate empty list
+            _this_iter_elems = []
+
+            # Label the address
+            address_label = customtkinter.CTkLabel(master=self.scrollable_frame, text="P - adresa")
+            address_label.grid(row=row, column=0, sticky="nsew", padx=5, pady=(0, 10))
+            _this_iter_elems.append(address_label)
+
+            # Value type
+            values_types = ['Int64', 'Float32']  # to add later
+            combobox_1 = customtkinter.CTkComboBox(master=self.scrollable_frame, values=values_types)
+            combobox_1.grid(row=row, column=1, sticky="nsew", padx=5, pady=(0, 10))
+            _this_iter_elems.append(combobox_1)
+
+            # Insertion mode
+            mode_types = ['Random', 'Exact']  # to add later
+            combobox_2 = customtkinter.CTkComboBox(master=self.scrollable_frame, values=mode_types)
+            combobox_2.bind("<<ComboboxSelected>>",
+                            lambda event, r=row, cb=combobox_2: self.change_mode_type(r, cb.get()))
+            combobox_2.grid(row=row, column=2, sticky="nsew", padx=5, pady=(0, 10))
+            _this_iter_elems.append(combobox_2)
+
+            if combobox_2.get() == 'Random':
+                # Minimum range
+                entry = customtkinter.CTkEntry(master=self.scrollable_frame, placeholder_text="Min Range")
+                entry.insert(0, 0)
+                entry.grid(row=row, column=3, sticky="nsew", padx=5, pady=(0, 10))
+                _this_iter_elems.append(entry)
+
+                # Maximum range
+                entry = customtkinter.CTkEntry(master=self.scrollable_frame, placeholder_text="Max Range")
+                entry.insert(0, 100)
+                entry.grid(row=row, column=4, sticky="nsew", padx=5, pady=(0, 10))
+                _this_iter_elems.append(entry)
+
+            elif combobox_2.get() == 'Exact':
+                # Value entry - de facut sa mearga automat cu get() pe combobx
+                entry = customtkinter.CTkEntry(master=self.scrollable_frame, placeholder_text="Value")
+                entry.insert(0, 0)
+                entry.grid(row=row, column=3, sticky="nsew", padx=5, pady=(0, 10))
+                _this_iter_elems.append(entry)
+
+            # Add all to story
+            self.scrollable_frame_switches.extend(_this_iter_elems)
 
     def change_mode_type(self, row, selected_value):
         '''
