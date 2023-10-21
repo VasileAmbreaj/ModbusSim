@@ -28,6 +28,8 @@ class App(customtkinter.CTk):
         # Init widget elements
         self.scrollable_frame = None
         self.scrollable_frame_switches = None
+        self.start_address = 0
+        self.slave_setting_frame = None
 
         # ——————————————————————————————————————————————————————————————————————————————————————————————————————————————
         #
@@ -44,6 +46,10 @@ class App(customtkinter.CTk):
         self.logo_label = customtkinter.CTkLabel(self.sidebar_frame, text="Modbus Server",
                                                  font=customtkinter.CTkFont(size=20, weight="bold"))
         self.logo_label.grid(row=0, column=0, padx=20, pady=(20, 10))
+
+        # Create slave definition
+        #
+        self.create_start_settings_frame(master=self.sidebar_frame, row=4, col=0)
 
         # Theme selector
         self.appearance_mode_label = customtkinter.CTkLabel(self.sidebar_frame, text="Appearance Mode:", anchor="w")
@@ -63,24 +69,22 @@ class App(customtkinter.CTk):
 
         # ——————————————————————————————————————————————————————————————————————————————————————————————————————————————
         #
-        # Main Screen
+        # Main Screen widgets
         #
         # ——————————————————————————————————————————————————————————————————————————————————————————————————————————————
 
         # create main entry and button
         self.progressbar_1 = customtkinter.CTkProgressBar(self)
-        self.progressbar_1.grid(row=0, column=1, columnspan=2, padx=10, pady=10, sticky="ew")
+        self.progressbar_1.grid(row=3, column=1, columnspan=2, padx=10, pady=10, sticky="ew")
 
         self.main_button_1 = customtkinter.CTkButton(master=self, fg_color="transparent", border_width=2,
                                                      text_color=("gray10", "#DCE4EE"),
                                                      command=self.get_all_table_values)
-        self.main_button_1.grid(row=0, column=3, padx=10, pady=10, sticky="ew")
+        self.main_button_1.grid(row=3, column=3, padx=10, pady=10, sticky="ew")
 
         # Create a table entry
         #
-        self.create_table()
-
-
+        self.create_table(row=0, col=1)
 
         # # create slider and progressbar frame
         # self.slider_progressbar_frame = customtkinter.CTkFrame(self, fg_color="transparent")
@@ -100,19 +104,9 @@ class App(customtkinter.CTk):
         # self.progressbar_3 = customtkinter.CTkProgressBar(self.slider_progressbar_frame, orientation="vertical")
         # self.progressbar_3.grid(row=0, column=2, rowspan=5, padx=(10, 20), pady=(10, 10), sticky="ns")
 
-        # create checkbox and switch frame
-        self.checkbox_slider_frame = customtkinter.CTkFrame(self)
-        self.checkbox_slider_frame.grid(row=1, column=3, padx=(20, 20), pady=(20, 0), sticky="nsew")
-        self.checkbox_1 = customtkinter.CTkCheckBox(master=self.checkbox_slider_frame)
-        self.checkbox_1.grid(row=1, column=0, pady=(20, 0), padx=20, sticky="n")
-        self.checkbox_2 = customtkinter.CTkCheckBox(master=self.checkbox_slider_frame)
-        self.checkbox_2.grid(row=2, column=0, pady=(20, 0), padx=20, sticky="n")
-        self.checkbox_3 = customtkinter.CTkCheckBox(master=self.checkbox_slider_frame)
-        self.checkbox_3.grid(row=3, column=0, pady=20, padx=20, sticky="n")
-
         # set default values
-        self.checkbox_3.configure(state="disabled")
-        self.checkbox_1.select()
+        # self.checkbox_3.configure(state="disabled")
+        # self.checkbox_1.select()
         # self.scrollable_frame_switches[0].select()
         # self.scrollable_frame_switches[4].select()
         # self.radio_button_3.configure(state="disabled")
@@ -138,49 +132,83 @@ class App(customtkinter.CTk):
         new_scaling_float = int(new_scaling.replace("%", "")) / 100
         customtkinter.set_widget_scaling(new_scaling_float)
 
-    def create_table(self):
+    def create_start_settings_frame(self,master,  row, col):
+        """
+        This function will createa a frame containing all required widgets to configure the slave server
+
+        :param master: Master object to attach the frame to
+        :param row: Int index of the row in frame
+        :param col: Int index of the column in frame
+        :return: None
+        """
+        # Create main frame
+        self.slave_setting_frame = customtkinter.CTkFrame(master=master)
+        self.slave_setting_frame.grid(row=row, column=col, rowspan=1, padx=(20, 20), pady=(120,75), sticky="nsew")
+
+        # Slave address:
+        slave_address_label = customtkinter.CTkLabel(master=self.slave_setting_frame, text='Slave address: ')
+        slave_address_label.grid(row=0, column=0, pady=10, padx=(20, 5))
+        slave_address = customtkinter.CTkEntry(master=self.slave_setting_frame, placeholder_text='Type here...')
+        slave_address.grid(row=0, column=1, pady=10, padx=(5, 20))
+
+        # Start Address
+        start_address_label = customtkinter.CTkLabel(master=self.slave_setting_frame, text='Start address: ')
+        start_address_label.grid(row=1, column=0, pady=10, padx=(20, 5))
+        start_address = customtkinter.CTkEntry(master=self.slave_setting_frame, placeholder_text='Type here...')
+        start_address.grid(row=1, column=1, pady=10, padx=(5, 20))
+
+        # Len of package
+        package_len_label = customtkinter.CTkLabel(master=self.slave_setting_frame, text='Length: ')
+        package_len_label.grid(row=2, column=0, pady=10, padx=(20, 5))
+        package_len = customtkinter.CTkEntry(master=self.slave_setting_frame, placeholder_text='Type here...')
+        package_len.grid(row=2, column=1, pady=10, padx=(5, 20))
+
+    def create_table(self, row, col):
         """
         This function will generate the table entry with valid widgets attached
 
+        :param row: Int index of the row in frame
+        :param col: Int index of the column in frame
         :return: None
         """
 
-        self.scrollable_frame = customtkinter.CTkScrollableFrame(self, label_text="Adress table")
-        self.scrollable_frame.grid(row=1, column=1, columnspan=2, rowspan=7,padx=(20, 0), pady=(20, 0), sticky="nsew")
+        self.scrollable_frame = customtkinter.CTkScrollableFrame(self, label_text="Address table")
+        self.scrollable_frame.grid(row=row, column=col, columnspan=4, rowspan=3, padx=(20, 0), pady=(20, 0),
+                                   sticky="nsew")
         self.scrollable_frame_switches = []
 
-        height = 5  # De modificat in functie de numarul de adrese
-        for row in range(height):
+        height = 25  # De modificat in functie de numarul de adrese
+        for _row in range(height):
             # Initiate empty list
             _this_iter_elems = []
 
             # Label the address
-            address_label = customtkinter.CTkLabel(master=self.scrollable_frame, text="P - adresa")
-            address_label.grid(row=row, column=0, sticky="nsew", padx=5, pady=(0, 10))
+            address_label = customtkinter.CTkLabel(master=self.scrollable_frame, text=f"\t{self.start_address + _row}")
+            address_label.grid(row=_row, column=0, sticky="nsew", padx=5, pady=(0, 10))
             _this_iter_elems.append(address_label)
 
             # Value type
             values_types = ['Int64', 'Float32']  # to add later
             combobox_1 = customtkinter.CTkComboBox(master=self.scrollable_frame, values=values_types)
-            combobox_1.grid(row=row, column=1, sticky="nsew", padx=5, pady=(0, 10))
+            combobox_1.grid(row=_row, column=1, sticky="nsew", padx=5, pady=(0, 10))
             _this_iter_elems.append(combobox_1)
 
             # Insertion mode
             mode_types = ['Random', 'Exact']  # to add later
             combobox_2 = customtkinter.CTkComboBox(master=self.scrollable_frame, values=mode_types,
-                                                   command=lambda cb, r=row: self.change_mode_type(r, cb))
-            combobox_2.grid(row=row, column=2, sticky="nsew", padx=5, pady=(0, 10))
+                                                   command=lambda cb, r=_row: self.change_mode_type(r, cb))
+            combobox_2.grid(row=_row, column=2, sticky="nsew", padx=5, pady=(0, 10))
             _this_iter_elems.append(combobox_2)
 
             # Minimum range
             entry_1 = customtkinter.CTkEntry(master=self.scrollable_frame, placeholder_text="Min Range")
             entry_1.insert(0, 0)
-            entry_1.grid(row=row, column=3, sticky="nsew", padx=5, pady=(0, 10))
+            entry_1.grid(row=_row, column=3, sticky="nsew", padx=5, pady=(0, 10))
 
             # Maximum range
             entry_2 = customtkinter.CTkEntry(master=self.scrollable_frame, placeholder_text="Max Range")
             entry_2.insert(0, 100)
-            entry_2.grid(row=row, column=4, sticky="nsew", padx=5, pady=(0, 10))
+            entry_2.grid(row=_row, column=4, sticky="nsew", padx=5, pady=(0, 10))
 
             if combobox_2.get() == 'Random':
                 entry_1.configure(placeholder_text="Min Range")
