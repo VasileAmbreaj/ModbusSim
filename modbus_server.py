@@ -1,95 +1,219 @@
 import socket
-import threading
 import struct
-import random
+import threading
+import logging
+from typing import Union
+from .modbus_translator import ModbusTranslator
 
-# Global variable to keep track of the last double value sent
-last_double_value = 0.0
+logger = logging.getLogger(__file__)
 
-def float_to_modbus(value):
-    byte_array = struct.pack('>f', value)
-    high_word = struct.unpack('>H', byte_array[0:2])[0]
-    low_word = struct.unpack('>H', byte_array[2:4])[0]
-    return high_word, low_word
 
-def double_to_modbus(value):
-    byte_array = struct.pack('>d', value)
-    word1 = struct.unpack('>H', byte_array[0:2])[0]
-    word2 = struct.unpack('>H', byte_array[2:4])[0]
-    word3 = struct.unpack('>H', byte_array[4:6])[0]
-    word4 = struct.unpack('>H', byte_array[6:8])[0]
-    return word1, word2, word3, word4
+# Type Hinting
+Buffer = Union[bytes, bytearray]
 
-def handle_client(client_socket, config_dict):
-    global last_double_value
 
-    while True:
-        try:
+class ModbusServer(object):
+    def __init__(self, host=socket.gethostbyname(socket.gethostname()), port=502):
+        self.host = host
+        self.port = port
+
+        self.registers_map: dict = {}
+        self.register_values: dict = {}
+        self.register_memory: dict = {}
+
+    def configure_server(self, registers_map: dict, register_values: dict) -> None:
+        """
+        Configure the Modbus Server with provided register map and values.
+
+        :param registers_map: A dictionary mapping addresses to data types.
+        :param register_values: A dictionary mapping addresses to initial values.
+        """
+        self.registers_map = registers_map  # address: (data_type)
+        self.register_values = register_values  # address: (value)
+        self.__create_register_memory()
+
+    def __create_register_memory(self) -> None:
+        """
+        Initializes the register memory by creating a dictionary mapping
+        Modbus addresses to their corresponding values, which are then converted
+        into Modbus registers (uint16) and stored in the register memory.
+        """
+        addressed = sorted(self.registers_map.keys(), key=lambda x: int(x))
+        for address in addressed:
+            _value = self.register_values[address]
+            _type = self.registers_map[address]
+
+            try:
+                reg = ModbusTranslator.convert_to_registers(_value, _type)
+            except Exception as e:
+                print(address, _value, _type)
+                raise e
+
+            addr = int(address)
+
+            while reg:
+                self.register_memory[str(addr)] = reg.pop(0)
+                addr += 1
+
+    def __handle_read_request(self, starting_address: int, quantity_of_registers: int) -> Buffer:
+        """
+        Handles read requests from clients. This function reads a specified number of registers
+        starting from the given address and returns them as a byte array.
+
+        :param: starting_address: The address to start reading from.
+        :param quantity_of_registers: The number of registers to read.
+
+        :returns: bytearray: A byte array containing the read register values.
+        """
+
+        registers = bytearray()
+        for address in range(starting_address, starting_address + quantity_of_registers):
+            address_str = str(address)
+            # Fetch the register value, defaulting to 0 if not found
+            register_value = self.register_memory.get(address_str, 0)
+
+            # Pack the register value as 16 bits (2 bytes), big-endian format
+            packed_register_value = struct.pack('>H', register_value)
+            registers.extend(packed_register_value)
+
+        return registers
+
+    def __convert_back_to_values_human_readable(self, starting_address: int, quantity_of_registers: int,
+                                                registers: Buffer) -> None:
+        """
+        Converts the read register values back to human-readable values based on the register map types.
+
+        :param starting_address: The address to start converting from.
+        :param quantity_of_registers: The number of registers to convert.
+        :param registers: A buffer containing the read register values.
+
+        :raises ValueError: If an invalid register type is encountered in the register map.
+
+        :return: None
+        """
+        addresses = list(range(starting_address, starting_address + quantity_of_registers))
+
+        skip_counter = 0
+        for index, address in enumerate(addresses):
+            if skip_counter > 0:
+                skip_counter -= 1
+                continue
+
+            address_str = str(address)
+
+            _type = self.registers_map.get(address_str)
+
+            if not _type:
+                continue
+
+            if '16' in _type:
+                skip_counter = 0
+            elif '32' in _type:
+                skip_counter = 1
+            elif '64' in _type:
+                skip_counter = 3
+
+            self.register_values[address_str] = ModbusTranslator.convert_from_registers(
+                                                                registers[index: index + skip_counter + 1], _type)
+
+    def __handle_write_single_register(self, address: int, value: int):
+        """
+        Handles write requests from clients. This function writes a single register at the specified address with the
+        given value.
+
+        :param address: The address of the register to be written.
+        :param value: The new value for the register.
+
+        Raises:
+            ValueError: If the provided address or value is invalid.
+        """
+        if address not in self.registers_map:
+            raise ValueError(f"Address {address} is not a valid register address")
+
+        self.register_memory[str(address)] = value
+        conn_logger.info(f"Write single register at address {address} with value {value}")
+
+    def __handle_write_multiple_registers(self, starting_address: int, quantity_of_registers: int,
+                                          values: list[int]) -> None:
+        """
+        Handles write requests from clients. This function writes a specified number of registers
+        starting from the given address with the provided values.
+
+        :param:starting_address: The address to start writing from.
+        :param quantity_of_registers: The number of registers to write.
+        :param values: A list of integer values to be written.
+        """
+        for i in range(quantity_of_registers):
+            address = starting_address + i
+            self.register_memory[str(address)] = values[i]
+            logger.info(f"Write register at address {address} with value {values[i]}")
+
+    def handle_client(self, client_socket: socket.socket):
+        """
+        Handles a single client connection. This function reads Modbus requests from the client,
+        parses them, and sends responses back.
+
+        :param client_socket: The socket object used for communication with the client.
+        """
+        # Main loop to handle incoming requests
+        while True:
             request = client_socket.recv(1024)
             if not request:
-                print("No data received, closing connection")
+                # If no data is received, break out of the loop
+                logger.warning("No data received, closing connection")
                 break
 
             # Parse MBAP Header and PDU
-            transaction_id, protocol_id, length, unit_id, function_code, starting_address, quantity_of_registers = struct.unpack('>HHHBBHH', request)
+            transaction_id, protocol_id, length, unit_id, function_code = struct.unpack('>HHHBB', request[:8])
 
             if function_code == 0x03:
-                data = bytearray()
+                # Handle Read Holding Registers
+                _, _, _, _, _, starting_address, quantity_of_registers = struct.unpack('>HHHBBHH', request)
 
-                # Determine the configuration for the starting address
-                for address, config in sorted(config_dict.items(), reverse=True):
-                    if starting_address >= address:
-                        var_type, min_val, max_val = config
-                        break
+                # Create registers list
+                # print(starting_address, quantity_of_registers)
+                registers = self.__handle_read_request(starting_address, quantity_of_registers)
 
-                if var_type == 'float32':
-                    num_floats = quantity_of_registers // 2
-                    for _ in range(num_floats):
-                        random_value = random.uniform(min_val, max_val)
-                        high_word, low_word = float_to_modbus(random_value)
-                        data.extend(struct.pack('>HH', high_word, low_word))
-                elif var_type == 'double':
-                    num_doubles = quantity_of_registers // 4
-                    for _ in range(num_doubles):
-                        if max_val == 'increment':
-                            last_double_value += 1.0
-                            value = last_double_value
-                        else:
-                            value = random.uniform(min_val, max_val)
-                        words = double_to_modbus(value)
-                        data.extend(struct.pack('>HHHH', *words))
-
-                byte_count = len(data)
-                response = struct.pack(f'>HHHBBB{byte_count}s', transaction_id, protocol_id, 3 + byte_count, unit_id, function_code, byte_count, data)
+                byte_count = len(registers)
+                response = struct.pack(f'>HHHBBB{byte_count}s', transaction_id, protocol_id, 3 + byte_count,
+                                       unit_id, function_code, byte_count, registers)
                 client_socket.send(response)
-                print(f"TID = {transaction_id}, ID= {unit_id}, Fun.Code= {function_code}, Address= {starting_address}, Length= {quantity_of_registers}\n--------")
+                conn_logger.info(f"TID = {transaction_id}, ID= {unit_id}, Fun.Code= {function_code}, "
+                                 f"Address= {starting_address}, Length= {quantity_of_registers}\n--------")
+            elif function_code == 0x06:
+                # Handle Write Single Holding Register
+                starting_address, value = struct.unpack('>HH', request[8:])
+                self.__handle_write_single_register(starting_address, value)
 
+                # Send action executed acknowledgement
+                response = struct.pack('>HHHBBHH', transaction_id, protocol_id, 6, unit_id, function_code,
+                                       starting_address, value)
+                client_socket.send(response)
+
+            elif function_code == 0x10:
+                # Handle Write Multiple Holding Register
+                _, starting_address, quantity_of_registers, byte_count = struct.unpack('>HHHB', request[8:12])
+                values = struct.unpack(f'>{quantity_of_registers}H', request[12:12 + 2 * quantity_of_registers])
+                self.__handle_write_multiple_registers(starting_address, quantity_of_registers, values)
+
+                # Send action executed acknowledgement
+                response = struct.pack('>HHHBBHH', transaction_id, protocol_id, 6, unit_id, function_code,
+                                       starting_address, quantity_of_registers)
+                client_socket.send(response)
             else:
-                print(f"Function Code {function_code} Not Supported")
+                conn_logger.warning(f"Function Code {function_code} Not Supported")
 
-        except Exception as e:
-            print(f"Error: {e}")
-            break
+    def create_server(self):
+        """Creates and starts the Modbus server."""
+        server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        server.bind((self.host, self.port))
+        server.listen()
+        logger.info(f"Server is listening on {self.host}:{self.port}")
 
-    client_socket.close()
-    print("Connection closed")
+        while True:
+            client_socket, client_address = server.accept()
+            # print(client_address)
+            logger.info(f"Connection from {client_address}")
+            client_thread = threading.Thread(target=self.handle_client, args=(client_socket,))
+            client_thread.start()
 
-def create_server(config_dict, host='127.0.0.1', port=502):
-    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.bind((host, port))
-    server.listen()
-    print("Server is listening on", (host, port))
-
-    while True:
-        client_socket, client_address = server.accept()
-        print(f"Connection from {client_address}")
-        client_thread = threading.Thread(target=handle_client, args=(client_socket, config_dict))
-        client_thread.start()
-
-# Example usage
-config_dict = {
-    2999: ['float32', 0, 20],
-    3020: ['float32', 320, 400],
-    3200: ['double', 0, 'increment']
-}
-create_server(config_dict)
