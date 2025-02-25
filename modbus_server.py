@@ -3,10 +3,13 @@ import struct
 import threading
 import logging
 from typing import Union
-from .modbus_translator import ModbusTranslator
 
-logger = logging.getLogger(__file__)
+from oauthlib.oauth2.rfc6749.utils import host_from_uri
 
+from modbus_translator import ModbusTranslator
+from config_logger import config_logger
+
+logger = config_logger(logger_name="ServerLogger", enable_debug=True, enable_colors=True)
 
 # Type Hinting
 Buffer = Union[bytes, bytearray]
@@ -114,7 +117,7 @@ class ModbusServer(object):
                 skip_counter = 3
 
             self.register_values[address_str] = ModbusTranslator.convert_from_registers(
-                                                                registers[index: index + skip_counter + 1], _type)
+                registers[index: index + skip_counter + 1], _type)
 
     def __handle_write_single_register(self, address: int, value: int):
         """
@@ -131,7 +134,7 @@ class ModbusServer(object):
             raise ValueError(f"Address {address} is not a valid register address")
 
         self.register_memory[str(address)] = value
-        conn_logger.info(f"Write single register at address {address} with value {value}")
+        logger.info(f"Write single register at address {address} with value {value}")
 
     def __handle_write_multiple_registers(self, starting_address: int, quantity_of_registers: int,
                                           values: list[int]) -> None:
@@ -178,8 +181,8 @@ class ModbusServer(object):
                 response = struct.pack(f'>HHHBBB{byte_count}s', transaction_id, protocol_id, 3 + byte_count,
                                        unit_id, function_code, byte_count, registers)
                 client_socket.send(response)
-                conn_logger.info(f"TID = {transaction_id}, ID= {unit_id}, Fun.Code= {function_code}, "
-                                 f"Address= {starting_address}, Length= {quantity_of_registers}\n--------")
+                logger.info(f"TID = {transaction_id}, ID= {unit_id}, Fun.Code= {function_code}, "
+                            f"Address= {starting_address}, Length= {quantity_of_registers}\n--------")
             elif function_code == 0x06:
                 # Handle Write Single Holding Register
                 starting_address, value = struct.unpack('>HH', request[8:])
@@ -201,7 +204,7 @@ class ModbusServer(object):
                                        starting_address, quantity_of_registers)
                 client_socket.send(response)
             else:
-                conn_logger.warning(f"Function Code {function_code} Not Supported")
+                logger.warning(f"Function Code {function_code} Not Supported")
 
     def create_server(self):
         """Creates and starts the Modbus server."""
@@ -217,3 +220,23 @@ class ModbusServer(object):
             client_thread = threading.Thread(target=self.handle_client, args=(client_socket,))
             client_thread.start()
 
+
+import sys
+
+hostname = None
+if len(sys.argv) > 1:
+    hostname = sys.argv[1]
+
+server = ModbusServer(host=hostname)
+
+reg_map = {
+    3: "bool",
+}
+
+reg_values = {
+    3: True
+}
+
+server.configure_server(registers_map=reg_map, register_values=reg_values)
+
+server.create_server()

@@ -1,5 +1,3 @@
-import os
-import sys
 import struct
 import asyncio
 import logging
@@ -7,12 +5,11 @@ import socket
 from typing import Union
 from asyncio import StreamReader, StreamWriter
 
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from modbus_translator import ModbusTranslator
+from modbus_utils import ModbusResponse, ModbusException
+from config_logger import config_logger
 
-from .modbus_translator import ModbusTranslator
-from .modbus_utils import ModbusResponse, ModbusException
-
-logger = logging.getLogger(__file__)
+logger = config_logger(logger_name="AsyncModbusClient", enable_debug=True, enable_colors=True)
 
 # Type hints
 Buffer = Union[bytes, bytearray]
@@ -215,10 +212,10 @@ class AsyncModbusClient:
             return None
         try:
             # Unpack the header
-            # transaction_id, protocol_id, length, unit_id = struct.unpack('>HHHB', response[:8])
-            # Check if the function code in the response indicates an error
+            transaction_id, protocol_id, length, unit_id = struct.unpack('>HHHB', response[:7])
 
-            transaction_id = struct.unpack('>H', response[0])
+            # Check if the function code in the response indicates an error
+            # transaction_id = struct.unpack('>H', bytes(response[0]))
             
             function_code, = struct.unpack('B', response[8:9])
             if function_code > 0x80:
@@ -327,10 +324,26 @@ class AsyncModbusClient:
         self.__handle_write_response(response)
         return response
 
+
+import signal
+import time
+
+def handle_termination(*args, **kwargs):
+    global stop_event
+
+    stop_event=True
+
+signal.signal(signal.SIGINT, handle_termination)
+
+stop_event=False
+
 async def main():
-    c = ModbusClient(host=socket.gethostbyname(socket.gethostname()))
-    await c.write_holding_registers(unit=1, start_address=3, data=(False,))
-    await c.write_holding_registers(unit=1, start_address=3, data=(True,))
+    c = AsyncModbusClient(host=socket.gethostbyname(socket.gethostname()))
+    while not stop_event:
+        await c.write_holding_registers(unit=1, start_address=3, data=(False,))
+        time.sleep(1)
+        await c.write_holding_registers(unit=1, start_address=3, data=(True,))
+        time.sleep(2)
 
 if __name__ == "__main__":
     asyncio.run(main())
